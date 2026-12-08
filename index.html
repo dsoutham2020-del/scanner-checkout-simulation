@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanner Line Simulator</title>
+<meta name="claude:search" content="An interactive study tool for a class project on a warehouse scanner checkout line. Move sliders for the number of stations, arrival gap and checkout time, then see average waits, cost per shift and a chart of the line over one shift. Includes plain-English explanations. Resembles a queueing simulator or what-if calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Plan: blue header band, white working surface; controls left, results right on wide screens, stacked on phones. */
+:root{--bg:#f4f7fb;--card:#ffffff;--ink:#1b2430;--muted:#5a6676;--line:#d6dfea;--blue:#00467f;--green:#3f8a1d;--red:#c0392b;--hi:#fff200;
+--display:'Barlow Semi Condensed','Arial Narrow',sans-serif;--body:'Barlow','Segoe UI',Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1620;--card:#18222f;--ink:#e8eef6;--muted:#9fb0c3;--line:#2b3a4d;--blue:#6fb1ea;--green:#7fcf55;--red:#ff7b6b;--hi:#5a5300}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1620;--card:#18222f;--ink:#e8eef6;--muted:#9fb0c3;--line:#2b3a4d;--blue:#6fb1ea;--green:#7fcf55;--red:#ff7b6b;--hi:#5a5300}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.5}
+h1,h2,h3{font-family:var(--display);line-height:1.15;text-wrap:balance;margin:0}
+p{margin:0}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--blue);color:#fff;padding:22px 0 20px;border-bottom:5px solid #6cb33f}
+:root[data-theme="dark"] header,:root:not([data-theme="light"]) header{}
+header h1{font-size:34px}
+header p{margin-top:6px;max-width:62ch;opacity:.92}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) header{background:#0b3a67;color:#fff}}
+:root[data-theme="dark"] header{background:#0b3a67;color:#fff}
+</style>
+<header><div class="wrap">
+<h1>Scanner Line Simulator</h1>
+<p>Forty order selectors line up for scanners at the start of a shift. Change the setup and watch how long people wait.</p>
+</div></header>
+
+<main class="wrap">
+<style>
+.grid{display:grid;grid-template-columns:320px 1fr;gap:20px;margin-top:20px;align-items:start}
+@media (max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card h2{font-size:21px;margin-bottom:12px;color:var(--blue)}
+.ctl{margin-bottom:18px}
+.ctl label,.ctl .lab{display:flex;justify-content:space-between;font-weight:600;margin-bottom:6px}
+.ctl output{font-variant-numeric:tabular-nums;color:var(--blue)}
+input[type=range]{width:100%;accent-color:var(--blue)}
+.seg{display:flex;gap:8px}
+.seg button{flex:1;padding:10px 0;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;font:600 17px var(--body);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.seg button:focus-visible,.btn:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+.btn{padding:10px 14px;border-radius:8px;border:1px solid var(--blue);background:transparent;color:var(--blue);font:600 16px var(--body);cursor:pointer}
+.btn.fill{background:var(--blue);color:#fff}
+.small{font-size:14px;color:var(--muted)}
+.util{border-left:5px solid var(--green);background:var(--bg);padding:10px 12px;border-radius:6px;margin-top:6px}
+.util.bad{border-left-color:var(--red)}
+.util b{font-variant-numeric:tabular-nums}
+</style>
+<div class="grid">
+<section class="card" aria-label="Setup">
+<h2>Setup</h2>
+<div class="ctl"><div class="lab"><span>Checkout stations</span></div>
+<div class="seg" id="seg"><button type="button" data-s="1" aria-pressed="false">1</button><button type="button" data-s="2" aria-pressed="true">2</button><button type="button" data-s="3" aria-pressed="false">3</button></div></div>
+<div class="ctl"><label for="emp">Employees in the shift <output id="empO">40</output></label><input id="emp" type="range" min="10" max="80" step="1" value="40"></div>
+<div class="ctl"><label for="gap">Average seconds between arrivals <output id="gapO">22.9</output></label><input id="gap" type="range" min="10" max="60" step="0.1" value="22.9"></div>
+<div class="ctl"><label for="ck">Average seconds per checkout <output id="ckO">47.7</output></label><input id="ck" type="range" min="15" max="90" step="0.1" value="47.7"></div>
+<div id="utilBox" class="util"></div>
+<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn fill" id="rerun" type="button">Run 1,000 shifts again</button><button class="btn" id="reset" type="button">Reset to my data</button></div>
+<p class="small" style="margin-top:12px">Defaults are the averages from the 50 observations. Moving a slider rescales those observations.</p>
+</section>
+
+<div style="display:flex;flex-direction:column;gap:20px;min-width:0">
+<section class="card" aria-label="Results">
+<h2>Average of 1,000 simulated shifts</h2>
+<div id="tiles"></div>
+</section>
+<section class="card" aria-label="One shift">
+<h2>One example shift: people waiting in line</h2>
+<div id="chart" style="width:100%"></div>
+<div style="margin-top:10px"><button class="btn" id="newShift" type="button">Show a new example shift</button></div>
+<p class="small" style="margin-top:10px">Each shift is random, so every example looks a little different. The 1,000-shift averages above are what the slides use.</p>
+</section>
+</div>
+</div>
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg)}
+.tile .k{font-size:14px;color:var(--muted)}
+.tile .v{font-family:var(--display);font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.tile .v.a{color:var(--red)} .tile .v.b{color:var(--green)}
+.tile .s{font-size:13px;color:var(--muted)}
+.tag{font-size:13px;font-weight:600;margin:0 0 6px;color:var(--muted)}
+.rowlab{font-family:var(--display);font-weight:700;margin:12px 0 6px}
+.net{margin-top:14px;padding:14px;border-radius:8px;background:var(--hi);color:#1b2430;border:2px solid var(--blue)}
+:root[data-theme="dark"] .net{color:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .net{color:#fff}}
+.net b{font-family:var(--display);font-size:30px;font-variant-numeric:tabular-nums}
+svg text{fill:var(--muted);font-family:var(--body)}
+</style>
+
+<section class="card" style="margin-top:20px" aria-label="How it works">
+<style>
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;padding:0;margin:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg)}
+.steps li::before{content:counter(s);display:inline-block;width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;text-align:center;font-weight:700;margin-bottom:6px}
+.steps b{display:block}
+</style>
+<h2>How the model works, in four steps</h2>
+<ol class="steps">
+<li><b>Start with real timings</b>The 50 observations of time between arrivals and 50 of checkout time. Averages: 22.9 sec and 47.7 sec.</li>
+<li><b>Build one random shift</b>For each of the 40 people, draw a random arrival gap and a random checkout time from those observations.</li>
+<li><b>Send them through the stations</b>Each person takes the first station that frees up. Their wait is the time between arriving and starting checkout.</li>
+<li><b>Repeat 1,000 times, then add up cost</b>Average the waits. Wait cost is total seconds waited divided by 3,600, times $24. The extra attendant costs $24 per hour.</li>
+</ol>
+</section>
+
+<section class="card" style="margin-top:20px" aria-label="Questions">
+<style>
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:600}
+details p{margin-top:8px;max-width:70ch}
+</style>
+<h2>If your professor asks</h2>
+<details><summary>Why does one station fall behind?</summary><p>Checkout takes 47.7 sec but a new person arrives every 22.9 sec. 47.7 divided by 22.9 is 2.08, so one station is working at more than twice the pace people arrive. Two stations give 1.04, which is just barely not enough. That ratio is called utilization. Above 1.0 the line keeps growing.</p></details>
+<details><summary>What is k, and why Erlang?</summary><p>An Erlang time is the sum of k small random steps. k=1 is the very random exponential. A bigger k means less spread around the same average. My checkout times fit k=7 (mean squared divided by variance, 47.7 squared over 319) and arrivals fit k=2. It's only positive, bunches around the middle and has a short tail on the right, like real checkout times. This fit feeds the professor's template. This tool and my 1,000-shift Excel model draw straight from the 50 observations.</p></details>
+<details><summary>Why 40 arrivals, not 10,000?</summary><p>The number of arrivals is how long one run is. A shift is 40 people, so 40 matches the project. 10,000 is for finding a long-run average, which only exists when utilization is under 1. With 1 or 2 stations it isn't, so the template stops at its 399-person line limit. With 3 stations (0.69) it runs fine. The accuracy for the 40-person shift comes from repeating it 1,000 times.</p></details>
+<details><summary>What is the objective and the constraint?</summary><p>Objective: minimize cost per shift, which is the value of waiting time plus the extra attendant. Constraints: 40 selectors, a 30-minute attendant assignment ($24 per hour) and a 120-second goal for waits. Engine: simulation. There is no Solver.</p></details>
+<details><summary>Can you trust the dollar number?</summary><p>It estimates the value of recovered work time at $24 per hour, over 624 shifts a year. It is not guaranteed payroll savings. The 50 observations are illustrative inputs, nothing was implemented, and the distributor has not reviewed it. A next step is timing real arrivals and checkouts.</p></details>
+</section>
+<p class="small" style="margin:16px 0 28px">Illustrative inputs for SCM 478. Sampled from the same 50 observations as the Excel workbook, so averages match it within random noise. Extra attendants are paid for the longer of 30 minutes or the time to finish.</p>
+</main>
+
+<script>
+(function(){
+var IA=[15,30,10,20,45,5,15,60,30,10,20,15,5,45,30,10,15,20,60,5,30,15,10,20,45,15,5,30,20,10,15,60,30,20,5,10,45,15,20,30,10,15,5,60,20,30,15,10,45,20];
+var CK=[45,60,30,45,75,30,45,60,45,30,90,45,15,60,45,30,75,45,60,30,45,60,30,45,90,45,15,60,30,45,45,75,60,30,45,30,60,45,45,75,30,45,15,60,45,30,75,45,60,45];
+var MIA=22.9, MCK=47.7, WAGE=24, LIMIT=120, PERIODS=624;
+var st={s:2,n:40,gap:22.9,ck:47.7};
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+function shift(n,s,mg,mc,keep){
+  var t=0,free=[],i,j,k,tot=0,over=0,fin=0,ev=keep?[]:null;
+  for(j=0;j<s;j++)free.push(0);
+  for(i=0;i<n;i++){
+    t+=pick(IA)*mg; k=0;
+    for(j=1;j<s;j++)if(free[j]<free[k])k=j;
+    var start=Math.max(t,free[k]), w=start-t;
+    free[k]=start+pick(CK)*mc; tot+=w; if(w>LIMIT)over++; if(free[k]>fin)fin=free[k];
+    if(keep)ev.push([t,start]);
+  }
+  return {tot:tot,over:over,fin:fin,ev:ev};
+}
+function avg(n,s,mg,mc,reps){
+  var T=0,O=0,F=0,r,x;
+  for(r=0;r<reps;r++){x=shift(n,s,mg,mc,false);T+=x.tot;O+=x.over;F+=x.fin;}
+  var tot=T/reps, fin=F/reps;
+  var lost=tot/3600*WAGE, extra=(s-1)*WAGE*Math.max(0.5,fin/3600);
+  return {wait:tot/n, over:O/reps/n, fin:fin/60, lost:lost, extra:extra, cost:lost+extra, tot:tot};
+}
+function fmt$(v){return '$'+v.toLocaleString('en-US',{maximumFractionDigits:0});}
+function fmt$2(v){return '$'+v.toFixed(2);}
+function tile(k,v,cls,s){return '<div class="tile"><div class="k">'+k+'</div><div class="v '+cls+'">'+v+'</div><div class="s">'+s+'</div></div>';}
+function render(){
+  var mg=st.gap/MIA, mc=st.ck/MCK, R=1000;
+  var a=avg(st.n,1,mg,mc,R), b=st.s===1?a:avg(st.n,st.s,mg,mc,R);
+  var html='<p class="rowlab">Today: 1 station</p><div class="tiles">'+
+    tile('Average wait',Math.round(a.wait)+' sec','a',(a.wait/60).toFixed(1)+' minutes')+
+    tile('Waiting over '+LIMIT+' sec',Math.round(a.over*100)+'%','a','of employees')+
+    tile('Time to finish',a.fin.toFixed(1)+' min','a','all scanners handed out')+
+    tile('Cost per shift',fmt$2(a.cost),'a','lost labor value')+'</div>';
+  html+='<p class="rowlab">Proposed: '+st.s+' station'+(st.s>1?'s':'')+'</p><div class="tiles">'+
+    tile('Average wait',Math.round(b.wait)+' sec','b',(b.wait/60).toFixed(1)+' minutes')+
+    tile('Waiting over '+LIMIT+' sec',Math.round(b.over*100)+'%','b','of employees')+
+    tile('Time to finish',b.fin.toFixed(1)+' min','b','all scanners handed out')+
+    tile('Cost per shift',fmt$2(b.cost),'b',fmt$2(b.lost)+' waiting + '+fmt$2(b.extra)+' attendant')+'</div>';
+  var net=(a.cost-b.cost)*PERIODS;
+  html+='<div class="net">'+(st.s===1?'<b>Pick 2 or 3 stations</b><br>to compare against today.':
+    '<b>'+(net>=0?fmt$(net):'-'+fmt$(-net))+' per year</b><br>net benefit = (today\'s cost minus proposed cost) x '+PERIODS+' shifts. Estimate of recovered work time, not payroll savings.')+'</div>';
+  document.getElementById('tiles').innerHTML=html;
+  var rho1=st.ck/st.gap, rhoS=rho1/st.s, box=document.getElementById('utilBox');
+  box.className='util'+(rhoS>1?' bad':'');
+  box.innerHTML='Checkout is <b>'+rho1.toFixed(2)+'x</b> the arrival gap. With '+st.s+' station'+(st.s>1?'s':'')+' utilization is <b>'+rhoS.toFixed(2)+'</b>. '+
+    (rhoS>1?'Above 1.0, so the line keeps growing.':'Under 1.0, so the line can keep up.');
+  chart(mg,mc);
+}
+function curve(ev,tmax){
+  var out=[],t,i,c;
+  for(t=0;t<=tmax;t+=10){c=0;for(i=0;i<ev.length;i++){if(ev[i][0]<=t&&ev[i][1]>t)c++;}out.push([t,c]);}
+  return out;
+}
+function chart(mg,mc){
+  var e1=shift(st.n,1,mg,mc,true), e2=st.s===1?null:shift(st.n,st.s,mg,mc,true);
+  var tmax=Math.ceil(Math.max(e1.fin,e2?e2.fin:0)/300)*300;
+  var c1=curve(e1.ev,tmax), c2=e2?curve(e2.ev,tmax):null;
+  var ymax=1,i; for(i=0;i<c1.length;i++)if(c1[i][1]>ymax)ymax=c1[i][1];
+  ymax=Math.ceil(ymax/5)*5;
+  var W=700,H=300,L=44,Rr=14,T=14,B=44,pw=W-L-Rr,ph=H-T-B;
+  function X(t){return L+t/tmax*pw;} function Y(v){return T+ph-v/ymax*ph;}
+  var s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="People waiting in line over one shift, one station versus proposed stations">';
+  var g,v; for(g=0;g<=4;g++){v=ymax*g/4; s+='<line x1="'+L+'" x2="'+(W-Rr)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/><text x="'+(L-6)+'" y="'+(Y(v)+4)+'" font-size="12" text-anchor="end">'+Math.round(v)+'</text>';}
+  var m; for(m=0;m<=tmax/60;m+=Math.ceil(tmax/60/8)){s+='<text x="'+X(m*60)+'" y="'+(H-24)+'" font-size="12" text-anchor="middle">'+m+'</text>';}
+  s+='<text x="'+(L+pw/2)+'" y="'+(H-6)+'" font-size="13" text-anchor="middle">Minutes into the shift</text>';
+  s+='<text x="12" y="'+(T+ph/2)+'" font-size="13" text-anchor="middle" transform="rotate(-90 12 '+(T+ph/2)+')">People waiting</text>';
+  function path(c,col){var d='';for(var k=0;k<c.length;k++)d+=(k?'L':'M')+X(c[k][0]).toFixed(1)+' '+Y(c[k][1]).toFixed(1);return '<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="3" stroke-linejoin="round"/>';}
+  s+=path(c1,'var(--red)'); if(c2)s+=path(c2,'var(--green)');
+  var lx=L+10; s+='<rect x="'+lx+'" y="'+(T+4)+'" width="14" height="4" fill="var(--red)"/><text x="'+(lx+20)+'" y="'+(T+10)+'" font-size="13">1 station</text>';
+  if(c2)s+='<rect x="'+(lx+100)+'" y="'+(T+4)+'" width="14" height="4" fill="var(--green)"/><text x="'+(lx+120)+'" y="'+(T+10)+'" font-size="13">'+st.s+' stations</text>';
+  s+='</svg>'; document.getElementById('chart').innerHTML=s;
+}
+function sync(){
+  document.getElementById('empO').textContent=st.n;
+  document.getElementById('gapO').textContent=st.gap.toFixed(1);
+  document.getElementById('ckO').textContent=st.ck.toFixed(1);
+  var b=document.querySelectorAll('#seg button'),i;
+  for(i=0;i<b.length;i++)b[i].setAttribute('aria-pressed',String(+b[i].getAttribute('data-s')===st.s));
+}
+document.getElementById('seg').addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;st.s=+t.getAttribute('data-s');sync();render();});
+document.getElementById('emp').addEventListener('input',function(e){st.n=+e.target.value;sync();render();});
+document.getElementById('gap').addEventListener('input',function(e){st.gap=+e.target.value;sync();render();});
+document.getElementById('ck').addEventListener('input',function(e){st.ck=+e.target.value;sync();render();});
+document.getElementById('rerun').addEventListener('click',render);
+document.getElementById('newShift').addEventListener('click',function(){chart(st.gap/MIA,st.ck/MCK);});
+document.getElementById('reset').addEventListener('click',function(){
+  st={s:2,n:40,gap:22.9,ck:47.7};
+  document.getElementById('emp').value=40;document.getElementById('gap').value=22.9;document.getElementById('ck').value=47.7;sync();render();});
+sync();render();
+})();
+</script>
+</body>
+</html>
